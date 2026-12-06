@@ -1,397 +1,205 @@
 package cat.cau.neo4j.biorelation.rest;
 
-import org.neo4j.graphdb.Node;
-
-import com.eclipsesource.json.JsonObject;
 import com.eclipsesource.json.JsonArray;
+import com.eclipsesource.json.JsonObject;
+import org.neo4j.graphdb.GraphDatabaseService;
+import org.neo4j.graphdb.Label;
+import org.neo4j.graphdb.Node;
+import org.neo4j.graphdb.Transaction;
 
-import org.apache.commons.lang3.StringUtils;
-
+import java.lang.reflect.Array;
 import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.Hashtable;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
-
 
 public class BioRelationHelper {
 
-	JsonObject InJsonRoot;
-	String InValue;
-
-	// NOTE: all methods that read Node properties must be called while a Neo4j
-	// transaction is open on the current thread (Neo4j 5 entities are
-	// transaction-scoped). The REST resource opens a single transaction per
-	// request and these helpers operate within it.
-
-	public JsonArray arrayListNodes2JSON( ArrayList<Node> arrayNodes ) {
-
-		JsonArray jsonArray = new JsonArray();
-
-		Iterator<Node> nodeIterator = arrayNodes.iterator();
-		while(nodeIterator.hasNext()){
-
-			Node lNode = nodeIterator.next();
-
-			JsonObject jsonObject = new JsonObject();
-
-			Iterable<String> lNodeProps = lNode.getPropertyKeys();
-			Iterator<String> itrProp = lNodeProps.iterator();
-			while ( itrProp.hasNext() ) {
-
-				String prop = itrProp.next();
-
-				jsonObject = this.addValueFromProp( jsonObject, lNode, prop );
-
-			}
-
-			jsonArray.add( jsonObject );
-
-		}
-
-		return jsonArray;
-	}
-
-	public JsonObject arrayListNodes2JSONkeyRoot( ArrayList<Node> arrayNodes, String keyRoot ) {
-
-		JsonObject jsonRoot = new JsonObject();
-
-		Iterator<Node> nodeIterator = arrayNodes.iterator();
-		while(nodeIterator.hasNext()){
-
-			Node lNode = nodeIterator.next();
-			String prop;
-			String propValue = "undefined"; // In case something is wrong
-
-			JsonObject jsonObject = new JsonObject();
-
-			Iterable<String> lNodeProps = lNode.getPropertyKeys();
-			Iterator<String> itrProp = lNodeProps.iterator();
-			while ( itrProp.hasNext() ) {
-
-				prop = itrProp.next();
-
-				jsonObject = this.addValueFromProp( jsonObject, lNode, prop );
-
-				if ( prop.equals( keyRoot ) ) {
-
-					this.addValueFromProp2Root( jsonRoot, lNode, prop );
-					propValue = this.InValue;
-					jsonRoot = this.InJsonRoot;
-
-				}
-
-			}
-
-			if ( jsonRoot.get(propValue) != null ) {
-				JsonArray tempJsonArray = jsonRoot.get(propValue).asArray();
-				tempJsonArray.add( jsonObject );
-				jsonRoot.set( propValue, tempJsonArray );
-			}
-
-
-		}
-
-	return jsonRoot;
-
-	}
-
-
-	public JsonArray arrayListNodes2JSONextraInt( ArrayList<Node> arrayNodes, ArrayList<Integer> arrayInteger, String extra ) {
-
-		JsonArray jsonArray = new JsonArray();
-
-		Integer intIter = 0;
-
-		Iterator<Node> nodeIterator = arrayNodes.iterator();
-		while(nodeIterator.hasNext()){
-
-			Node lNode = nodeIterator.next();
-
-			JsonObject jsonObject = new JsonObject();
-
-			Iterable<String> lNodeProps = lNode.getPropertyKeys();
-			Iterator<String> itrProp = lNodeProps.iterator();
-			while ( itrProp.hasNext() ) {
-
-					String prop = itrProp.next();
-
-					jsonObject = this.addValueFromProp( jsonObject, lNode, prop );
-
-					// Adding extra arrayvalue
-					jsonObject.add( extra, arrayInteger.get( intIter ) );
-
-			}
-
-			jsonArray.add( jsonObject );
-			intIter++;
-
-		}
-
-		return jsonArray;
-	}
-
-	private JsonObject addValueFromProp( JsonObject jsonObject, Node lNode, String prop ) {
-
-		String value;
-
-		Object propValue = lNode.getProperty( prop, null );
-
-		if ( propValue != null ) {
-
-			if ( propValue.getClass().isArray() ) {
-				JsonArray jsonArray = new JsonArray();
-
-				// Let's cast to String[]
-				for ( String s: (String[]) propValue ) {
-					jsonArray = this.addValue2JsonArray( jsonArray, s );
-				}
-
-				jsonObject.add( prop, jsonArray );
-
-			} else {
-
-				value = propValue.toString();
-
-				jsonObject = this.addValue2JsonObject( jsonObject, prop, value );
-
-			}
-
-		}
-
-		return jsonObject;
-	}
-
-	private JsonObject addValue2JsonObject( JsonObject jsonObject, String prop, String value ) {
-
-		if ( StringUtils.isNumeric( value ) ) {
-			int valueInt = Integer.parseInt( value );
-			double valueFloat = Float.parseFloat( value );
-
-			if ( valueInt == valueFloat ) {
-				jsonObject.add( prop, valueInt );
-			} else {
-				jsonObject.add( prop, valueFloat );
-			}
-		} else {
-
-			jsonObject.add( prop, value );
-		}
-
-		return jsonObject;
-	}
-
-
-	private JsonArray addValue2JsonArray( JsonArray jsonArray, String value ) {
-
-		if ( StringUtils.isNumeric( value ) ) {
-			int valueInt = Integer.parseInt( value );
-			double valueFloat = Float.parseFloat( value );
-
-			if ( valueInt == valueFloat ) {
-				jsonArray.add( valueInt );
-			} else {
-				jsonArray.add( valueFloat );
-			}
-		} else {
-
-			jsonArray.add( value );
-		}
-
-		return jsonArray;
-	}
-
-	private void addValueFromProp2Root( JsonObject jsonRoot, Node lNode, String prop ) {
-
-		String value;
-
-		value = lNode.getProperty( prop ).toString();
-
-		if ( jsonRoot.get(value) == null ) {
-			jsonRoot.add( value, new JsonArray() );
-		}
-
-		this.InJsonRoot = jsonRoot;
-		this.InValue = value;
-
-	}
-
-	public JsonObject hashMapNodes2JSON( Hashtable<String, ArrayList<Node>> hashTableNodes ) {
-
-		JsonObject jsonObject = new JsonObject();
-
-		Set<String> keys = hashTableNodes.keySet();
-		for(String key: keys){
-				ArrayList<Node> arrayNodes = hashTableNodes.get( key );
-				JsonArray jsonArray = arrayListNodes2JSON( arrayNodes );
-				jsonObject.add( key, jsonArray );
-		}
-
-		return jsonObject;
-	}
-
-	public static boolean allElementsTheSame(String[] array) {
-
-		if (array.length == 0) {
-			return true;
-		} else {
-			String first = array[0];
-			for (String element : array) {
-			if (!element.equals(first)) {
-					return false;
-				}
-			}
-
-			return true;
-
-		}
-	}
-
-	public ArrayList<Long> nodes2Array( Iterable<Node> ListNodes ) {
-
-		ArrayList<Long> pathNodes = new ArrayList<Long>();
-
-		Iterator<Node> itr = ListNodes.iterator();
-		while ( itr.hasNext() ) {
-
-			pathNodes.add( itr.next().getId() );
-		}
-
-		return pathNodes;
-	}
-
-	public ArrayList<Node> nonRedundantArrayNodeList( ArrayList<Node> inputList ) {
-
-		Set<Integer> listNodeIds = new HashSet<Integer>();
-		ArrayList<Node> outputList = new ArrayList<Node>();
-
-		Iterator<Node> nodeIterator = inputList.iterator();
-
-		while(nodeIterator.hasNext()){
-
-			Node lNode = nodeIterator.next();
-
-			Iterable<String> lNodeProps = lNode.getPropertyKeys();
-			Iterator<String> itrProp = lNodeProps.iterator();
-			while ( itrProp.hasNext() ) {
-
-				String prop = itrProp.next();
-
-				if ( prop.equals("id") ) {
-					String value = lNode.getProperty( prop ).toString();
-					if ( StringUtils.isNumeric( value ) ) {
-						int valueInt = Integer.parseInt( value );
-
-						if ( ! listNodeIds.contains( valueInt ) ) {
-							listNodeIds.add( valueInt );
-							outputList.add( lNode );
-						}
-					}
-				}
-			}
-		}
-
-		return( outputList );
-
-	}
-
-	public ArrayList<Node> minArrayNodeList( ArrayList<Node> inputList, Integer min ) {
-
-		Hashtable<Integer, Integer> countNodeIds= new Hashtable<Integer, Integer>();
-		Hashtable<Integer, Node> tableNodes= new Hashtable<Integer, Node>();
-
-		ArrayList<Node> outputList = new ArrayList<Node>();
-
-		Iterator<Node> nodeIterator = inputList.iterator();
-
-		while(nodeIterator.hasNext()){
-
-			Node lNode = nodeIterator.next();
-
-			Iterable<String> lNodeProps = lNode.getPropertyKeys();
-			Iterator<String> itrProp = lNodeProps.iterator();
-			while ( itrProp.hasNext() ) {
-
-				String prop = itrProp.next();
-
-				if ( prop.equals("id") ) {
-					String value = lNode.getProperty( prop ).toString();
-					if ( StringUtils.isNumeric( value ) ) {
-						int valueInt = Integer.parseInt( value );
-
-						if ( ! countNodeIds.containsKey( valueInt ) ) {
-							countNodeIds.put( valueInt, 1 );
-							tableNodes.put( valueInt, lNode );
-						} else {
-							Integer count = countNodeIds.get( valueInt );
-							countNodeIds.put( valueInt, count + 1 );
-						}
-					}
-				}
-			}
-		}
-
-		Set<Integer> nodeIds = countNodeIds.keySet();
-		for ( Integer nodeId: nodeIds ){
-
-			Integer count = countNodeIds.get( nodeId );
-
-			if ( count >= min ) {
-				Node inNode = tableNodes.get( nodeId );
-				outputList.add( inNode );
-			}
-
-		}
-
-		return( outputList );
-
-	}
-
-	public ArrayList<Node> ancestorArrayNodeList( ArrayList<Node> inputList, String type ) {
-
-		Hashtable<String, ArrayList<Node>> listNodesByType= new Hashtable<String, ArrayList<Node>>();
-
-		String nodeType = "taxon";
-
-		ArrayList<Node> outputList = new ArrayList<Node>();
-
-		Iterator<Node> nodeIterator = inputList.iterator();
-
-		while(nodeIterator.hasNext()){
-
-			Node lNode = nodeIterator.next();
-
-			Iterable<String> lNodeProps = lNode.getPropertyKeys();
-			Iterator<String> itrProp = lNodeProps.iterator();
-			while ( itrProp.hasNext() ) {
-
-				String prop = itrProp.next();
-
-				if ( prop.equals( "term_type" ) ) {
-					nodeType = lNode.getProperty( prop ).toString();
-
-					if ( ! listNodesByType.containsKey( nodeType ) ) {
-						listNodesByType.put( nodeType, new ArrayList<Node>() );
-					}
-				}
-
-				ArrayList<Node> tempArray = listNodesByType.get( nodeType );
-				tempArray.add( lNode );
-				listNodesByType.put( nodeType, tempArray );
-
-			}
-
-		}
-
-		Set<String> types = listNodesByType.keySet();
-		for ( String nType: types ){
-
-				// Process for type
-
-		}
-
-		return( outputList );
-
-	}
-
+    // NOTE: all methods that read Node properties must be called while a Neo4j
+    // transaction is open on the current thread (Neo4j 5 entities are
+    // transaction-scoped). The REST resource opens a single transaction per
+    // request and these helpers operate within it.
+
+    public JsonObject nodeToJson(Node node) {
+        JsonObject jsonObject = new JsonObject();
+        for (String prop : node.getPropertyKeys()) {
+            addValueFromProp(jsonObject, node, prop);
+        }
+        return jsonObject;
+    }
+
+    public JsonArray arrayListNodes2JSON(List<Node> nodes) {
+        JsonArray jsonArray = new JsonArray();
+        for (Node node : nodes) {
+            jsonArray.add(nodeToJson(node));
+        }
+        return jsonArray;
+    }
+
+    public JsonObject arrayListNodes2JSONkeyRoot(List<Node> nodes, String keyRoot) {
+        JsonObject jsonRoot = new JsonObject();
+        for (Node node : nodes) {
+            JsonObject jsonObject = nodeToJson(node);
+            Object rootVal = node.getProperty(keyRoot, null);
+            String groupKey = rootVal != null ? rootVal.toString() : "undefined";
+
+            JsonArray groupArray;
+            if (jsonRoot.get(groupKey) == null) {
+                groupArray = new JsonArray();
+                jsonRoot.add(groupKey, groupArray);
+            } else {
+                groupArray = jsonRoot.get(groupKey).asArray();
+            }
+            groupArray.add(jsonObject);
+        }
+        return jsonRoot;
+    }
+
+    public JsonArray arrayListNodes2JSONextraInt(List<Node> nodes, List<Integer> extraValues, String extraKey) {
+        JsonArray jsonArray = new JsonArray();
+        for (int i = 0; i < nodes.size(); i++) {
+            JsonObject jsonObject = nodeToJson(nodes.get(i));
+            jsonObject.add(extraKey, extraValues.get(i));
+            jsonArray.add(jsonObject);
+        }
+        return jsonArray;
+    }
+
+    private void addValueFromProp(JsonObject jsonObject, Node node, String prop) {
+        Object propValue = node.getProperty(prop, null);
+        if (propValue == null) {
+            return;
+        }
+
+        if (propValue.getClass().isArray()) {
+            JsonArray jsonArray = new JsonArray();
+            int len = Array.getLength(propValue);
+            for (int i = 0; i < len; i++) {
+                addTypedValue(jsonArray, Array.get(propValue, i));
+            }
+            jsonObject.add(prop, jsonArray);
+        } else {
+            addTypedValue(jsonObject, prop, propValue);
+        }
+    }
+
+    private void addTypedValue(JsonObject jsonObject, String prop, Object value) {
+        if (value instanceof Long || value instanceof Integer || value instanceof Short || value instanceof Byte) {
+            jsonObject.add(prop, ((Number) value).longValue());
+        } else if (value instanceof Double || value instanceof Float) {
+            jsonObject.add(prop, ((Number) value).doubleValue());
+        } else if (value instanceof Boolean) {
+            jsonObject.add(prop, (Boolean) value);
+        } else {
+            jsonObject.add(prop, value.toString());
+        }
+    }
+
+    private void addTypedValue(JsonArray jsonArray, Object value) {
+        if (value == null) {
+            return;
+        }
+        if (value instanceof Long || value instanceof Integer || value instanceof Short || value instanceof Byte) {
+            jsonArray.add(((Number) value).longValue());
+        } else if (value instanceof Double || value instanceof Float) {
+            jsonArray.add(((Number) value).doubleValue());
+        } else if (value instanceof Boolean) {
+            jsonArray.add((Boolean) value);
+        } else {
+            jsonArray.add(value.toString());
+        }
+    }
+
+    public static boolean allElementsTheSame(String[] array) {
+        if (array.length == 0) {
+            return true;
+        }
+        String first = array[0];
+        if (first == null) {
+            return false;
+        }
+        for (String element : array) {
+            if (!first.equals(element)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public List<Node> nonRedundantArrayNodeList(List<Node> inputList) {
+        Set<String> seen = new LinkedHashSet<>();
+        List<Node> output = new ArrayList<>();
+        for (Node node : inputList) {
+            if (seen.add(node.getElementId())) {
+                output.add(node);
+            }
+        }
+        return output;
+    }
+
+    public List<Node> minArrayNodeList(List<Node> inputList, int min) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        Map<String, Node> nodesById = new LinkedHashMap<>();
+
+        for (Node node : inputList) {
+            String elementId = node.getElementId();
+            counts.merge(elementId, 1, Integer::sum);
+            nodesById.putIfAbsent(elementId, node);
+        }
+
+        List<Node> output = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            if (entry.getValue() >= min) {
+                output.add(nodesById.get(entry.getKey()));
+            }
+        }
+        return output;
+    }
+
+    /**
+     * Computes the LCA per GO {@code term_type} (for {@code type="go"}) or a single taxonomy LCA
+     * (for {@code type="tax"}) across all unique nodes in {@code inputList}.
+     */
+    public List<Node> ancestorArrayNodeList(List<Node> inputList, String type, BioRelationFunction func,
+                                            Transaction tx, GraphDatabaseService db) {
+        List<Node> uniqueNodes = nonRedundantArrayNodeList(inputList);
+        List<Node> output = new ArrayList<>();
+        if (uniqueNodes.isEmpty()) {
+            return output;
+        }
+
+        if ("go".equals(type)) {
+            Map<String, List<Node>> byTermType = new LinkedHashMap<>();
+            for (Node node : uniqueNodes) {
+                Object termTypeObj = node.getProperty("term_type", null);
+                if (termTypeObj != null) {
+                    byTermType.computeIfAbsent(termTypeObj.toString(), k -> new ArrayList<>()).add(node);
+                }
+            }
+
+            Label goLabel = Label.label("GO");
+            Map<String, String> rootGO = func.getRootGO();
+            for (Map.Entry<String, List<Node>> entry : byTermType.entrySet()) {
+                String rootAcc = rootGO.get(entry.getKey());
+                if (rootAcc == null) {
+                    continue;
+                }
+                Node rootNode = tx.findNode(goLabel, "acc", rootAcc);
+                Node lca = func.findLCA(entry.getValue(), rootNode, 100, "go", tx, db);
+                if (lca != null) {
+                    output.add(lca);
+                }
+            }
+        } else {
+            Node rootTax = tx.findNode(Label.label("TAXID"), "taxid", 1);
+            Node lca = func.findLCA(uniqueNodes, rootTax, 100, "tax", tx, db);
+            if (lca != null) {
+                output.add(lca);
+            }
+        }
+
+        return output;
+    }
 }

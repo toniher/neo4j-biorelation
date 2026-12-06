@@ -1,328 +1,231 @@
 package cat.cau.neo4j.biorelation.rest;
 
-import org.neo4j.graphdb.GraphDatabaseService;
-
-import org.neo4j.graphdb.Node;
-
-import org.neo4j.graphdb.Result;
-import org.neo4j.graphdb.ResourceIterator;
-
-import org.neo4j.graphdb.RelationshipType;
-
-import org.neo4j.graphdb.PathExpanders;
-
+import org.neo4j.graphalgo.BasicEvaluationContext;
+import org.neo4j.graphalgo.EvaluationContext;
 import org.neo4j.graphalgo.GraphAlgoFactory;
 import org.neo4j.graphalgo.PathFinder;
-import org.neo4j.graphalgo.EvaluationContext;
-import org.neo4j.graphalgo.BasicEvaluationContext;
-
-import org.neo4j.graphdb.Transaction;
 import org.neo4j.graphdb.Direction;
+import org.neo4j.graphdb.GraphDatabaseService;
+import org.neo4j.graphdb.Node;
+import org.neo4j.graphdb.Path;
+import org.neo4j.graphdb.PathExpanders;
+import org.neo4j.graphdb.RelationshipType;
+import org.neo4j.graphdb.ResourceIterator;
+import org.neo4j.graphdb.Result;
+import org.neo4j.graphdb.Transaction;
 
-import java.util.Iterator;
 import java.util.ArrayList;
-import java.util.Hashtable;
-import java.util.Set;
+import java.util.List;
+import java.util.Map;
 
 public class BioRelationFunction {
 
-	//ANCESTOR TAX -> 1
-	//
-
-	//ANCESTOR GO
-	public Hashtable<String, String> getRootGO() {
-
-		Hashtable<String, String> rootGO = new Hashtable<String, String>();
-		rootGO.put("biological_process", "GO:0008150");
-		rootGO.put("cellular_component", "GO:0005575");
-		rootGO.put("molecular_function", "GO:0003674");
-
-		return (rootGO);
-	}
-
-	public ArrayList<Node> getAllLeafNodes( String label, String property, String value, Transaction tx ) {
-
-
-		String query = "MATCH (n:"+label+" { "+property+":'"+value+"' })<-[r*]-(m:"+label+") where not(()-->m) return distinct m;";
-
-		ArrayList<Node> leafNodes = new ArrayList<Node>();
-
-		try ( Result result = tx.execute( query ) ) {
-
-			ResourceIterator<Node> node_column = result.columnAs( "m" );
-			while ( node_column.hasNext() ) {
-				leafNodes.add( node_column.next() );
-			}
-
-		}
-
-		return leafNodes;
-
-	}
-
-	public ArrayList<Node> getAllLinkedNodes( String baselabel, String label, String property, String value, String relation, String distinct, Transaction tx ) {
-
-		if ( ! distinct.equals("distinct") ) {
-			distinct = "";
-		}
-
-		// Query, we control if distinct through string
-		String query = "MATCH (n:"+baselabel+")-["+relation+"]->(m:"+label+") where n."+property+" in "+value+" return "+distinct+" m;";
-
-		ArrayList<Node> linkedNodes = new ArrayList<Node>();
-
-		try ( Result result = tx.execute( query ) ) {
-
-			ResourceIterator<Node> node_column = result.columnAs( "m" );
-			while ( node_column.hasNext() ) {
-				linkedNodes.add( node_column.next() );
-			}
-
-		}
-
-		return linkedNodes;
-
-	}
-
-	public ArrayList<Node> getLinkedNodes( String baselabel, String label, String property, String value, String relation, String distinct, Transaction tx ) {
-
-		if ( ! distinct.equals("distinct") ) {
-			distinct = "";
-		}
-
-		// Query, we control if distinct through string
-		String query = "MATCH (n:"+baselabel+" { "+property+":'"+value+"' })-["+relation+"]->(m:"+label+") return "+distinct+" m;";
-
-		ArrayList<Node> linkedNodes = new ArrayList<Node>();
-
-		try ( Result result = tx.execute( query ) ) {
-
-			ResourceIterator<Node> node_column = result.columnAs( "m" );
-			while ( node_column.hasNext() ) {
-				linkedNodes.add( node_column.next() );
-			}
-
-		}
-
-		return linkedNodes;
-
-	}
-
-	public ArrayList<Integer> calcDistanceNodes( ArrayList<Node> arrayNodes, Node queryNode, String type, Transaction tx, GraphDatabaseService db ) {
-
-		ArrayList<Integer> distances = new ArrayList<Integer>();
-
-		Iterator<Node> nodeIterator = arrayNodes.iterator();
-		while(nodeIterator.hasNext()){
-
-			Node lNode = nodeIterator.next();
-
-			Integer distance = shortestDistance( queryNode, lNode, 100, type, "nodirection", tx, db );
-			distances.add( distance );
-		}
-
-		return distances;
-	}
-
-
-	public String getBaseGO( Node refNode ) {
-
-		String property = refNode.getProperty("term_type").toString();
-
-		// We get GO of root
-		Hashtable<String, String> rootGO = getRootGO();
-		String rootGOacc = rootGO.get( property );
-
-		return rootGOacc;
-	}
-
-	public Integer shortestDistance( Node source, Node target, Integer depth, String type, String direction, Transaction tx, GraphDatabaseService db ) {
-
-		EvaluationContext context = new BasicEvaluationContext( tx, db );
-
-		PathFinder<org.neo4j.graphdb.Path> finder;
-
-		if ( type.equals("go") ) {
-
-			// The relationships we will follow
-			RelationshipType isa = RelationshipType.withName( "is_a" );
-			RelationshipType partof = RelationshipType.withName( "part_of" );
-
-			if ( direction.equals( "direction" ) ) {
-				finder = GraphAlgoFactory.shortestPath( context, PathExpanders.forTypesAndDirections( isa, Direction.OUTGOING, partof, Direction.OUTGOING ), depth );
-			} else {
-				finder = GraphAlgoFactory.shortestPath( context, PathExpanders.forTypesAndDirections( isa, Direction.BOTH, partof, Direction.BOTH ), depth );
-			}
-
-		} else {
-
-			// The relationships we will follow
-			RelationshipType parent = RelationshipType.withName( "has_parent" );
-
-			if ( direction.equals( "direction" ) ) {
-				finder = GraphAlgoFactory.shortestPath( context, PathExpanders.forTypeAndDirection( parent, Direction.OUTGOING ), depth );
-			} else {
-				finder = GraphAlgoFactory.shortestPath( context, PathExpanders.forType( parent ), depth );
-
-			}
-		}
-
-
-		Iterable<org.neo4j.graphdb.Path> ListPaths = finder.findAllPaths( source, target );
-
-		Iterator<org.neo4j.graphdb.Path> itr = ListPaths.iterator();
-
-		while ( itr.hasNext() ) {
-
-			Integer hoplength = itr.next().length();
-			if ( hoplength < depth ) {
-				depth = hoplength;
-			}
-		}
-
-		return depth;
-	}
-
-	public ArrayList<Long> shortestPathNodes( Node source, Node target, Integer depth, String type, String direction, Transaction tx, GraphDatabaseService db ) {
-
-		ArrayList<Long> pathNodes = new ArrayList<Long>();
-
-		EvaluationContext context = new BasicEvaluationContext( tx, db );
-
-		PathFinder<org.neo4j.graphdb.Path> finder;
-
-		BioRelationHelper helper = new BioRelationHelper();
-
-		if ( type.equals("go") ) {
-
-			// The relationships we will follow
-			RelationshipType isa = RelationshipType.withName( "is_a" );
-			RelationshipType partof = RelationshipType.withName( "part_of" );
-
-			if ( direction.equals( "direction" ) ) {
-				finder = GraphAlgoFactory.shortestPath( context, PathExpanders.forTypesAndDirections( isa, Direction.OUTGOING, partof, Direction.OUTGOING ), depth );
-			} else {
-				finder = GraphAlgoFactory.shortestPath( context, PathExpanders.forTypesAndDirections( isa, Direction.BOTH, partof, Direction.BOTH ), depth );
-			}
-
-		} else {
-
-			// The relationships we will follow
-			RelationshipType parent = RelationshipType.withName( "has_parent" );
-
-			if ( direction.equals( "direction" ) ) {
-				finder = GraphAlgoFactory.shortestPath( context, PathExpanders.forTypeAndDirection( parent, Direction.OUTGOING ), depth );
-			} else {
-				finder = GraphAlgoFactory.shortestPath( context, PathExpanders.forType( parent ), depth );
-
-			}
-		}
-
-		Iterable<org.neo4j.graphdb.Path> ListPaths = finder.findAllPaths( source, target );
-
-		Iterator<org.neo4j.graphdb.Path> itr = ListPaths.iterator();
-
-		while ( itr.hasNext() ) {
-
-			org.neo4j.graphdb.Path nodePath = itr.next();
-			Integer hoplength = nodePath.length();
-			if ( hoplength < depth ) {
-				depth = hoplength;
-				pathNodes.clear(); // Clear arrayList
-				Iterable<Node> ListNodes = nodePath.nodes();
-
-				pathNodes = helper.nodes2Array( ListNodes );
-			}
-		}
-
-		return pathNodes;
-	}
-
-	public Hashtable<String, ArrayList<Node>> getCommonNodesSet( ArrayList<Node> listNodes, String propertyKey, String method, Integer numberEntries ) {
-
-		Hashtable<String, ArrayList<Node>> commonNodes = new Hashtable<String, ArrayList<Node>>();
-
-		// Handle everything in a Hashtable
-		Iterator<Node> nodeIterator = listNodes.iterator();
-		while(nodeIterator.hasNext()){
-
-			Node lNode = nodeIterator.next();
-
-			String propertyValue = lNode.getProperty( propertyKey ).toString();
-
-			if ( ! commonNodes.containsKey( propertyValue ) ) {
-				ArrayList<Node> listArray = new ArrayList<Node>();
-				commonNodes.put( propertyValue, listArray );
-			}
-
-			commonNodes.get( propertyValue ).add( lNode );
-
-		}
-
-		// Process hashtabel according to method
-        Set<String> keys = commonNodes.keySet();
-        for(String key: keys){
-			ArrayList<Node> arrayNodes = commonNodes.get( key );
-
-			commonNodes.put( key, processCommonNodes( arrayNodes, method, numberEntries ) );
+    private static final Map<String, String> ROOT_GO = Map.of(
+            "biological_process", "GO:0008150",
+            "cellular_component", "GO:0005575",
+            "molecular_function", "GO:0003674"
+    );
+
+    public Map<String, String> getRootGO() {
+        return ROOT_GO;
+    }
+
+    public String getBaseGO(Node refNode) {
+        Object termType = refNode.getProperty("term_type", null);
+        if (termType == null) {
+            return null;
+        }
+        return ROOT_GO.get(termType.toString());
+    }
+
+    public List<Node> getAllLeafNodes(String label, String property, String value, Transaction tx) {
+        String query;
+        Map<String, Object> params;
+
+        if ("GO".equals(label) && "acc".equals(property)) {
+            query = "MATCH (n:GO {acc: $val})<-[:is_a|part_of*]-(m:GO) "
+                    + "WHERE NOT ((:GO)-[:is_a|part_of]->(m)) "
+                    + "RETURN DISTINCT m";
+            params = Map.of("val", value);
+        } else if ("TAXID".equals(label) && "taxid".equals(property)) {
+            query = "MATCH (n:TAXID {taxid: $val})<-[:has_parent*]-(m:TAXID) "
+                    + "WHERE NOT ((:TAXID)-[:has_parent]->(m)) "
+                    + "RETURN DISTINCT m";
+            params = Map.of("val", Integer.parseInt(value));
+        } else {
+            throw new IllegalArgumentException("Unsupported label/property: " + label + "." + property);
         }
 
-		return commonNodes;
-	}
+        List<Node> leafNodes = new ArrayList<>();
+        try (Result result = tx.execute(query, params)) {
+            ResourceIterator<Node> nodeColumn = result.columnAs("m");
+            while (nodeColumn.hasNext()) {
+                leafNodes.add(nodeColumn.next());
+            }
+        }
+        return leafNodes;
+    }
 
-	public ArrayList<Node> processCommonNodes( ArrayList<Node> arrayNodes, String method, Integer numberEntries ) {
+    public List<Node> getLinkedNodes(String baselabel, String label, String property, String value,
+                                     String relation, String distinct, Transaction tx) {
+        if (!"MOL".equals(baselabel) || !"id".equals(property)) {
+            throw new IllegalArgumentException("Unsupported base label/property: " + baselabel + "." + property);
+        }
 
-		ArrayList<Node> newArrayNodes = new ArrayList<Node>();
+        String distinctClause = "distinct".equals(distinct) ? "DISTINCT " : "";
+        String query;
+        if ("GO".equals(label) && "has_go".equals(relation)) {
+            query = "MATCH (n:MOL {id: $val})-[:has_go]->(m:GO) RETURN " + distinctClause + "m";
+        } else if ("TAXID".equals(label) && "has_taxon".equals(relation)) {
+            query = "MATCH (n:MOL {id: $val})-[:has_taxon]->(m:TAXID) RETURN " + distinctClause + "m";
+        } else {
+            throw new IllegalArgumentException("Unsupported target/relation: " + label + "/" + relation);
+        }
 
-		Hashtable<Node, Integer> freqNodes = new Hashtable<Node, Integer>();
+        List<Node> linkedNodes = new ArrayList<>();
+        try (Result result = tx.execute(query, Map.of("val", value))) {
+            ResourceIterator<Node> nodeColumn = result.columnAs("m");
+            while (nodeColumn.hasNext()) {
+                linkedNodes.add(nodeColumn.next());
+            }
+        }
+        return linkedNodes;
+    }
 
-		Iterator<Node> nodeIterator = arrayNodes.iterator();
-		while(nodeIterator.hasNext()){
+    public List<Integer> calcDistanceNodes(List<Node> nodes, Node queryNode, String type,
+                                           Transaction tx, GraphDatabaseService db) {
+        List<Integer> distances = new ArrayList<>(nodes.size());
+        for (Node target : nodes) {
+            distances.add(shortestDistance(queryNode, target, 100, type, "nodirection", tx, db));
+        }
+        return distances;
+    }
 
-			Node lNode = nodeIterator.next();
+    private PathFinder<Path> buildShortestPathFinder(EvaluationContext context, int maxDepth,
+                                                     String type, String direction) {
+        if ("go".equals(type)) {
+            RelationshipType isA = RelationshipType.withName("is_a");
+            RelationshipType partOf = RelationshipType.withName("part_of");
+            if ("direction".equals(direction)) {
+                return GraphAlgoFactory.shortestPath(
+                        context,
+                        PathExpanders.forTypesAndDirections(isA, Direction.OUTGOING, partOf, Direction.OUTGOING),
+                        maxDepth
+                );
+            }
+            return GraphAlgoFactory.shortestPath(
+                    context,
+                    PathExpanders.forTypesAndDirections(isA, Direction.BOTH, partOf, Direction.BOTH),
+                    maxDepth
+            );
+        }
 
-			if ( ! freqNodes.containsKey( lNode ) ) {
-				freqNodes.put( lNode, 1 );
-			} else {
-				Integer val = freqNodes.get( lNode ) + 1;
-				freqNodes.put( lNode, val );
-			}
-		}
+        RelationshipType hasParent = RelationshipType.withName("has_parent");
+        if ("direction".equals(direction)) {
+            return GraphAlgoFactory.shortestPath(
+                    context,
+                    PathExpanders.forTypeAndDirection(hasParent, Direction.OUTGOING),
+                    maxDepth
+            );
+        }
+        return GraphAlgoFactory.shortestPath(
+                context,
+                PathExpanders.forType(hasParent),
+                maxDepth
+        );
+    }
 
-		Set<Node> keys = freqNodes.keySet();
+    public int shortestDistance(Node source, Node target, int maxDepth, String type, String direction,
+                                Transaction tx, GraphDatabaseService db) {
+        if (source.getElementId().equals(target.getElementId())) {
+            return 0;
+        }
 
-		switch ( method ) {
+        EvaluationContext context = new BasicEvaluationContext(tx, db);
+        PathFinder<Path> finder = buildShortestPathFinder(context, maxDepth, type, direction);
 
-			case "maximum" :
-				for(Node key: keys){
-					if ( freqNodes.get( key ) >= numberEntries ) {
-						newArrayNodes.add( key );
-					}
-				}
-				break;
+        int best = maxDepth;
+        for (Path path : finder.findAllPaths(source, target)) {
+            int hopLength = path.length();
+            if (hopLength < best) {
+                best = hopLength;
+            }
+        }
+        return best;
+    }
 
-			case "minimum" :
-				for(Node key: keys){
-					if ( freqNodes.get( key ) > 1 ) {
-						newArrayNodes.add( key );
-					}
-				}
-				break;
+    public List<Node> shortestPathNodes(Node source, Node target, int maxDepth, String type, String direction,
+                                        Transaction tx, GraphDatabaseService db) {
+        if (source.getElementId().equals(target.getElementId())) {
+            return List.of(source);
+        }
 
-			case "all" :
-				for(Node key: keys){
-					newArrayNodes.add( key );
-				}
-				break;
+        EvaluationContext context = new BasicEvaluationContext(tx, db);
+        PathFinder<Path> finder = buildShortestPathFinder(context, maxDepth, type, direction);
 
-			default:
-				newArrayNodes = arrayNodes;
-				break;
+        List<Node> bestNodes = new ArrayList<>();
+        int bestLength = Integer.MAX_VALUE;
 
-		}
+        for (Path path : finder.findAllPaths(source, target)) {
+            int hopLength = path.length();
+            if (hopLength < bestLength) {
+                bestLength = hopLength;
+                bestNodes = new ArrayList<>();
+                for (Node n : path.nodes()) {
+                    bestNodes.add(n);
+                }
+            }
+        }
+        return bestNodes;
+    }
 
-		return newArrayNodes;
+    /**
+     * Computes the lowest common ancestor (LCA) of {@code nodes} with respect to {@code rootNode}
+     * by intersecting shortest paths from each node upward to {@code rootNode}.
+     */
+    public Node findLCA(List<Node> nodes, Node rootNode, int maxDepth, String type,
+                        Transaction tx, GraphDatabaseService db) {
+        if (nodes == null || nodes.isEmpty() || rootNode == null) {
+            return null;
+        }
+        if (nodes.size() == 1) {
+            return nodes.get(0);
+        }
 
-	}
+        List<List<Node>> paths = new ArrayList<>(nodes.size());
+        for (Node node : nodes) {
+            List<Node> path = shortestPathNodes(node, rootNode, maxDepth, type, "direction", tx, db);
+            if (path.isEmpty()) {
+                path = shortestPathNodes(node, rootNode, maxDepth, type, "nodirection", tx, db);
+            }
+            if (path.isEmpty()) {
+                return null;
+            }
+            paths.add(path);
+        }
 
+        List<Node> common = new ArrayList<>(paths.get(0));
+        for (int p = 1; p < paths.size(); p++) {
+            List<Node> compare = paths.get(p);
+            List<Node> nextCommon = null;
+
+            outer:
+            for (Node rNode : common) {
+                String rId = rNode.getElementId();
+                for (int c = 0; c < compare.size(); c++) {
+                    if (rId.equals(compare.get(c).getElementId())) {
+                        nextCommon = new ArrayList<>(compare.subList(c, compare.size()));
+                        break outer;
+                    }
+                }
+            }
+
+            if (nextCommon == null || nextCommon.isEmpty()) {
+                return null;
+            }
+            common = nextCommon;
+        }
+
+        return common.get(0);
+    }
 }
