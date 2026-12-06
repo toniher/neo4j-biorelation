@@ -2,11 +2,17 @@
 
 ## Build
 
+[Singularity](Singularity) bootstraps from the Docker image `toniher/neo4j-biorelation:5.26.34` and copies [neo4j.conf](neo4j.conf) into `/var/lib/neo4j/conf/neo4j.conf`.
+
 ```bash
 sudo singularity build neo4j-5.26.34.sif Singularity
 ```
 
-## Offline data population (while Neo4j is stopped)
+To build from a locally built Docker image instead of Docker Hub, change `BootStrap: docker` / `From: ...` to `BootStrap: docker-daemon` and your local image tag.
+
+## Offline data population
+
+Run the bulk import while Neo4j is stopped:
 
 ```bash
 mkdir -p scratch db logs run
@@ -17,7 +23,11 @@ singularity exec -e \
     python3 /opt/biorelation/populate/populate.py all --scratch /scratch --profile full
 ```
 
-## Start Neo4j instance and create indexes
+For a quick smoke test, pass `--profile human --skip-intact` instead of `--profile full`.
+
+## Start Neo4j and create indexes
+
+Before starting on a production host, uncomment and tune `server.memory.heap.*` and `server.memory.pagecache.size` in [neo4j.conf](neo4j.conf).
 
 ```bash
 singularity instance start \
@@ -30,6 +40,6 @@ singularity instance start \
 
 nohup singularity run instance://neo4j &> log &
 
-# Once Neo4j is listening on Bolt (7687), apply schema indexes once:
+# Once Neo4j is listening on Bolt (7687), apply schema constraints and indexes once:
 singularity exec instance://neo4j /var/lib/neo4j/bin/cypher-shell -f /opt/biorelation/populate/indexes.cypher
 ```

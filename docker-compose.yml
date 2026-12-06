@@ -1,7 +1,7 @@
 services:
   # One-shot offline bulk population (run while the `neo4j` service is stopped):
-  #   DATASET_PROFILE=human docker compose --profile populate run --rm populate --skip-intact
-  #   DATASET_PROFILE=full  docker compose --profile populate run --rm populate
+  #   DATASET_PROFILE=human docker compose --profile populate run --rm populate all --skip-intact
+  #   DATASET_PROFILE=full  docker compose --profile populate run --rm populate all
   populate:
     build: .
     profiles: ["populate"]
