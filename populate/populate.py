@@ -694,7 +694,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Dataset size profile: full (UniProtKB), gcrp (reference proteomes), or human (fast smoke test).",
     )
     parser.add_argument("--neo4j-home", default=os.environ.get("NEO4J_HOME", "/var/lib/neo4j"))
-    parser.add_argument("--database", default=os.environ.get("NEO4J_DATABASE", "neo4j"))
+    parser.add_argument("--database", default=os.environ.get("NEO4J_DATABASE", "biorelation"))
     parser.add_argument("--bolt-uri", default=os.environ.get("NEO4J_BOLT_URI", "bolt://localhost:7687"))
     parser.add_argument("--indexes-file", default=default_indexes)
     parser.add_argument("--force-download", action="store_true", help="Re-download existing archives.")

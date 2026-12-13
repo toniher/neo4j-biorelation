@@ -27,7 +27,7 @@ For a quick smoke test, pass `--profile human --skip-intact` instead of `--profi
 
 ## Start Neo4j and create indexes
 
-Before starting on a production host, uncomment and tune `server.memory.heap.*` and `server.memory.pagecache.size` in [neo4j.conf](neo4j.conf).
+Before starting on a production host, uncomment and tune `server.memory.heap.*` and `server.memory.pagecache.size` in [neo4j.conf](neo4j.conf). The default database is `biorelation` (`initial.dbms.default_database=biorelation` in [neo4j.conf](neo4j.conf)); if you change it, pass the same name to `populate.py --database`.
 
 ```bash
 singularity instance start \

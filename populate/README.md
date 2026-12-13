@@ -55,7 +55,7 @@ Common options (environment-variable defaults in parentheses):
 - `--scratch PATH` (`SCRATCH_DIR`, default `/scratch`): directory for downloaded archives (`raw/`), generated TSVs (`csv/`), and `manifest.json`.
 - `--profile {full,gcrp,human}` (`DATASET_PROFILE`, default `full`): GOA and idmapping dataset size.
 - `--neo4j-home PATH` (`NEO4J_HOME`, default `/var/lib/neo4j`): Neo4j installation path for `neo4j-admin` and `cypher-shell`.
-- `--database NAME` (`NEO4J_DATABASE`, default `neo4j`): target database name.
+- `--database NAME` (`NEO4J_DATABASE`, default `biorelation`): target database name.
 - `--force-download`: re-download archives already present in `<scratch>/raw/`.
 - `--skip-intact`: skip IntAct download, parsing, and import.
 - `--include-xrefs`: include UniProt idmapping `XREF` nodes and `has_xref` edges during offline import.

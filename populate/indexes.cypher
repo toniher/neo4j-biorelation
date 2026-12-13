@@ -1,6 +1,6 @@
 // Neo4j 5.26+ biorelation schema indexes and constraints.
 // Apply once after offline `neo4j-admin database import full` with the Neo4j server running:
-//   cypher-shell -f /opt/biorelation/populate/indexes.cypher
+//   cypher-shell -d biorelation -f /opt/biorelation/populate/indexes.cypher
 
 // GO
 CREATE CONSTRAINT go_acc_unique IF NOT EXISTS FOR (n:GO) REQUIRE n.acc IS UNIQUE;

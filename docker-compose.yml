@@ -10,7 +10,7 @@ services:
       DATASET_PROFILE: "${DATASET_PROFILE:-full}"
       SCRATCH_DIR: "/scratch"
       NEO4J_HOME: "/var/lib/neo4j"
-      NEO4J_DATABASE: "neo4j"
+      NEO4J_DATABASE: "${NEO4J_DATABASE:-biorelation}"
     volumes:
       - ./data:/data
       - ./scratch:/scratch
@@ -27,6 +27,8 @@ services:
       - "7687:7687"
     environment:
       NEO4J_AUTH: "${NEO4J_AUTH:-none}"
+      NEO4J_DATABASE: "${NEO4J_DATABASE:-biorelation}"
+      NEO4J_initial_dbms_default__database: "${NEO4J_DATABASE:-biorelation}"
       NEO4J_server_memory_heap_initial__size: "${NEO4J_HEAP_INITIAL:-4G}"
       NEO4J_server_memory_heap_max__size: "${NEO4J_HEAP_MAX:-4G}"
       NEO4J_server_memory_pagecache_size: "${NEO4J_PAGECACHE:-4G}"

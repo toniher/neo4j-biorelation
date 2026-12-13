@@ -3,3 +3,9 @@ dependency-reduced-pom.xml
 *.class
 __pycache__/
 *.pyc
+
+# tokenade — per-project cache / scaffold flag / dedup refs
+.tokenade/
+
+# tokenade — legacy per-project embedding model cache (now global)
+.fastembed_cache/

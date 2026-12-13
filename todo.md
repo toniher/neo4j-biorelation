@@ -29,8 +29,8 @@ Pending verification tasks, open design questions, and follow-up work for the `n
 
 ## Extension behavior to review
 
-- [ ] **Configurable database name**
-  `BioRelation.java` hardcodes `DATABASE_NAME = "neo4j"`. Decide whether to keep this fixed or read it from Neo4j config / query parameter for multi-database deployments.
+- [x] **Configurable database name**
+  Default changed from `neo4j` to `biorelation` across `BioRelation.java`, `populate.py`, `Dockerfile`, `docker-compose.yml`, and `singularity/neo4j.conf`. `BioRelation.java` resolves the database via `?db=` query parameter, `-Dbiorelation.database`, `BIORELATION_DATABASE`, `NEO4J_DATABASE`, or `initial.dbms.default_database` (falling back to `biorelation`) and returns HTTP `404` when a database is missing.
 - [ ] **MI ontology endpoints**
   `populate.py` now imports `MI` nodes and hierarchy edges from `mi.obo`, while `/biodb` only accepts `go` and `tax`. Decide whether to expose `mi` in `/distance`, `/path`, and `/common` or keep MI for direct Cypher queries.
 - [ ] **GO `alt_id` and obsolete terms**

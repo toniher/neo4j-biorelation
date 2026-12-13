@@ -18,4 +18,5 @@ COPY populate/populate.py populate/indexes.cypher /opt/biorelation/populate/
 RUN chmod +x /opt/biorelation/populate/populate.py
 
 ENV NEO4J_AUTH=none \
+    NEO4J_initial_dbms_default__database=biorelation \
     NEO4J_server_unmanaged__extension__classes=cat.cau.neo4j.biorelation.rest=/biodb

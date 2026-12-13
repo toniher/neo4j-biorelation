@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 import gzip
 import io
+import os
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -173,6 +175,18 @@ is_obsolete: true
         nodes = (self.root / "xref_nodes.tsv").read_text(encoding="utf-8").splitlines()
         self.assertIn("GeneID:1361\t1361\tGeneID", nodes)
         self.assertIn("PDB:1KWM\t1KWM\tPDB", nodes)
+
+    def test_database_default_and_overrides(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=True):
+            args = populate.build_parser().parse_args(["import"])
+            self.assertEqual(args.database, "biorelation")
+
+        with mock.patch.dict(os.environ, {"NEO4J_DATABASE": "customdb"}, clear=True):
+            args = populate.build_parser().parse_args(["import"])
+            self.assertEqual(args.database, "customdb")
+
+            args_cli = populate.build_parser().parse_args(["import", "--database", "clidb"])
+            self.assertEqual(args_cli.database, "clidb")
 
 
 if __name__ == "__main__":

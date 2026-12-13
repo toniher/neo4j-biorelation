@@ -15,7 +15,7 @@ Neo4j 5 API constraints in this codebase:
 - Path finding requires an `EvaluationContext`: `GraphAlgoFactory.shortestPath(new BasicEvaluationContext(tx, db), expander, depth)`.
 - Identify nodes with `Node.getElementId()` (`String`), not deprecated `getId()` / `getNodeById(long)`.
 - JAX-RS imports stay under `javax.ws.rs` because Neo4j 5.26 ships `jakarta.ws.rs:jakarta.ws.rs-api:2.1.x`.
-- Obtain the database via `@Context DatabaseManagementService dbms` -> `dbms.database("neo4j")` (`DATABASE_NAME` in `BioRelation`).
+- Obtain the database via `@Context DatabaseManagementService dbms` and `@Context Config config` -> `BioRelation.resolveDatabaseName(config, dbParam)` (defaults to `"biorelation"`; overridden by `?db=`, `-Dbiorelation.database`, `BIORELATION_DATABASE`, `NEO4J_DATABASE`, or explicit `initial.dbms.default_database`).
 
 ## Build and test
 
@@ -31,6 +31,7 @@ python3 -m unittest discover -s populate -p 'test_*.py' -v
 Server deployment: copy the shaded jar to Neo4j `plugins/` and add to `conf/neo4j.conf`:
 
 ```properties
+initial.dbms.default_database=biorelation
 server.unmanaged_extension_classes=cat.cau.neo4j.biorelation.rest=/biodb
 ```
 

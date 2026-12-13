@@ -6,6 +6,8 @@ import com.eclipsesource.json.JsonObject;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.neo4j.configuration.Config;
+import org.neo4j.configuration.GraphDatabaseSettings;
 import org.neo4j.harness.Neo4j;
 import org.neo4j.harness.Neo4jBuilders;
 
@@ -60,6 +62,7 @@ class BioRelationExtensionTest {
     @BeforeAll
     static void startServer() {
         embeddedDatabaseServer = Neo4jBuilders.newInProcessBuilder()
+                .withConfig(GraphDatabaseSettings.initial_default_database, BioRelation.DEFAULT_DATABASE_NAME)
                 .withUnmanagedExtension("/biodb", BioRelation.class)
                 .withFixture(FIXTURE)
                 .build();
@@ -204,5 +207,44 @@ class BioRelationExtensionTest {
         assertEquals(404, get("/biodb/distance/tax/9999999/9606").statusCode());
         assertEquals(404, get("/biodb/path/go/GO:9999999/root").statusCode());
         assertEquals(404, get("/biodb/leafnodes/go/GO:9999999").statusCode());
+    }
+
+    @Test
+    void databaseQueryParamSelectsDatabaseAndReturns404WhenMissing() throws Exception {
+        HttpResponse<String> okResp = get("/biodb/distance/tax/9606/10114?db=biorelation");
+        assertEquals(200, okResp.statusCode());
+        assertEquals(2, Json.parse(okResp.body()).asObject().getInt("distance", -1));
+
+        HttpResponse<String> missingResp = get("/biodb/distance/tax/9606/10114?db=nonexistent");
+        assertEquals(404, missingResp.statusCode());
+        assertTrue(Json.parse(missingResp.body()).asObject().getString("error", "").contains("nonexistent"));
+    }
+
+    @Test
+    void resolveDatabaseNameFollowsConfiguredPrecedence() {
+        Config defaultConfig = Config.defaults();
+        Config customConfig = Config.defaults(GraphDatabaseSettings.initial_default_database, "customdb");
+
+        assertEquals("biorelation", BioRelation.resolveDatabaseName(defaultConfig, null, null, null, null));
+        assertEquals("customdb", BioRelation.resolveDatabaseName(customConfig, null, null, null, null));
+        assertEquals("envneo4j", BioRelation.resolveDatabaseName(customConfig, null, null, null, "envneo4j"));
+        assertEquals("envbio", BioRelation.resolveDatabaseName(customConfig, null, null, "envbio", "envneo4j"));
+        assertEquals("sysdb", BioRelation.resolveDatabaseName(customConfig, null, "sysdb", "envbio", "envneo4j"));
+        assertEquals("paramdb", BioRelation.resolveDatabaseName(customConfig, "paramdb", "sysdb", "envbio", "envneo4j"));
+    }
+
+    @Test
+    void customInitialDefaultDatabaseConfigIsUsedAutomatically() throws Exception {
+        try (Neo4j customServer = Neo4jBuilders.newInProcessBuilder()
+                .withConfig(GraphDatabaseSettings.initial_default_database, "custombio")
+                .withUnmanagedExtension("/biodb", BioRelation.class)
+                .withFixture(FIXTURE)
+                .build()) {
+            URI uri = customServer.httpURI().resolve("/biodb/distance/tax/9606/10114");
+            HttpRequest request = HttpRequest.newBuilder(uri).GET().build();
+            HttpResponse<String> resp = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, resp.statusCode());
+            assertEquals(2, Json.parse(resp.body()).asObject().getInt("distance", -1));
+        }
     }
 }

@@ -2,7 +2,10 @@ package cat.cau.neo4j.biorelation.rest;
 
 import com.eclipsesource.json.JsonArray;
 import com.eclipsesource.json.JsonObject;
+import org.neo4j.configuration.Config;
+import org.neo4j.configuration.GraphDatabaseSettings;
 import org.neo4j.dbms.api.DatabaseManagementService;
+import org.neo4j.dbms.api.DatabaseNotFoundException;
 import org.neo4j.graphdb.GraphDatabaseService;
 import org.neo4j.graphdb.Label;
 import org.neo4j.graphdb.Node;
@@ -13,6 +16,7 @@ import org.neo4j.graphdb.Transaction;
 import javax.ws.rs.GET;
 import javax.ws.rs.Path;
 import javax.ws.rs.PathParam;
+import javax.ws.rs.QueryParam;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
@@ -24,9 +28,47 @@ import java.util.Map;
 @Path("/")
 public class BioRelation {
 
-    // Neo4j 5 injects DatabaseManagementService; the extension operates on the default database.
-    private static final String DATABASE_NAME = "neo4j";
+    public static final String DEFAULT_DATABASE_NAME = "biorelation";
+    static final String DB_SYSTEM_PROPERTY = "biorelation.database";
+    static final String DB_ENV_VAR = "BIORELATION_DATABASE";
+    static final String NEO4J_DB_ENV_VAR = "NEO4J_DATABASE";
     private static final int MAX_DEPTH = 100;
+
+    static String resolveDatabaseName(Config config, String dbParam) {
+        return resolveDatabaseName(
+                config,
+                dbParam,
+                System.getProperty(DB_SYSTEM_PROPERTY),
+                System.getenv(DB_ENV_VAR),
+                System.getenv(NEO4J_DB_ENV_VAR));
+    }
+
+    static String resolveDatabaseName(Config config, String dbParam,
+                                      String sysProp, String bioEnv, String neo4jEnv) {
+        if (isNonBlank(dbParam)) {
+            return dbParam.trim();
+        }
+        if (isNonBlank(sysProp)) {
+            return sysProp.trim();
+        }
+        if (isNonBlank(bioEnv)) {
+            return bioEnv.trim();
+        }
+        if (isNonBlank(neo4jEnv)) {
+            return neo4jEnv.trim();
+        }
+        if (config != null && config.isExplicitlySet(GraphDatabaseSettings.initial_default_database)) {
+            String configured = config.get(GraphDatabaseSettings.initial_default_database);
+            if (isNonBlank(configured)) {
+                return configured.trim();
+            }
+        }
+        return DEFAULT_DATABASE_NAME;
+    }
+
+    private static boolean isNonBlank(String value) {
+        return value != null && !value.isBlank();
+    }
 
     private static Response errorResponse(Response.Status status, String message) {
         String body = new JsonObject().add("error", message).toString();
@@ -81,12 +123,20 @@ public class BioRelation {
                                          @PathParam("acc1") String acc1,
                                          @PathParam("acc2") String acc2,
                                          @PathParam("dirout") String dirout,
-                                         @Context DatabaseManagementService dbms) {
+                                         @QueryParam("db") String dbParam,
+                                         @Context DatabaseManagementService dbms,
+                                         @Context Config config) {
         if (!isSupportedType(type)) {
             return errorResponse(Response.Status.BAD_REQUEST, "Unsupported type: " + type + " (expected 'go' or 'tax')");
         }
 
-        GraphDatabaseService db = dbms.database(DATABASE_NAME);
+        String dbName = resolveDatabaseName(config, dbParam);
+        GraphDatabaseService db;
+        try {
+            db = dbms.database(dbName);
+        } catch (DatabaseNotFoundException e) {
+            return errorResponse(Response.Status.NOT_FOUND, "Database not found: " + dbName);
+        }
         String direction = "/direction".equals(dirout) ? "direction" : "nodirection";
         BioRelationFunction func = new BioRelationFunction();
 
@@ -139,8 +189,16 @@ public class BioRelation {
     @Path("/path/go/{acc1}/{acc2}")
     public Response getCommonGOPath(@PathParam("acc1") String acc1,
                                     @PathParam("acc2") String acc2,
-                                    @Context DatabaseManagementService dbms) {
-        GraphDatabaseService db = dbms.database(DATABASE_NAME);
+                                    @QueryParam("db") String dbParam,
+                                    @Context DatabaseManagementService dbms,
+                                    @Context Config config) {
+        String dbName = resolveDatabaseName(config, dbParam);
+        GraphDatabaseService db;
+        try {
+            db = dbms.database(dbName);
+        } catch (DatabaseNotFoundException e) {
+            return errorResponse(Response.Status.NOT_FOUND, "Database not found: " + dbName);
+        }
         Label label = Label.label("GO");
         BioRelationFunction func = new BioRelationFunction();
 
@@ -177,8 +235,16 @@ public class BioRelation {
     @GET
     @Path("/common/go/{list}")
     public Response getCommonGO(@PathParam("list") String list,
-                                @Context DatabaseManagementService dbms) {
-        GraphDatabaseService db = dbms.database(DATABASE_NAME);
+                                @QueryParam("db") String dbParam,
+                                @Context DatabaseManagementService dbms,
+                                @Context Config config) {
+        String dbName = resolveDatabaseName(config, dbParam);
+        GraphDatabaseService db;
+        try {
+            db = dbms.database(dbName);
+        } catch (DatabaseNotFoundException e) {
+            return errorResponse(Response.Status.NOT_FOUND, "Database not found: " + dbName);
+        }
         Label label = Label.label("GO");
         BioRelationFunction func = new BioRelationFunction();
 
@@ -228,8 +294,16 @@ public class BioRelation {
     @Path("/path/tax/{acc1}/{acc2}")
     public Response getCommonTaxPath(@PathParam("acc1") String acc1,
                                      @PathParam("acc2") String acc2,
-                                     @Context DatabaseManagementService dbms) {
-        GraphDatabaseService db = dbms.database(DATABASE_NAME);
+                                     @QueryParam("db") String dbParam,
+                                     @Context DatabaseManagementService dbms,
+                                     @Context Config config) {
+        String dbName = resolveDatabaseName(config, dbParam);
+        GraphDatabaseService db;
+        try {
+            db = dbms.database(dbName);
+        } catch (DatabaseNotFoundException e) {
+            return errorResponse(Response.Status.NOT_FOUND, "Database not found: " + dbName);
+        }
         Integer tax1 = parseTaxId(acc1);
         Integer tax2 = "root".equals(acc2) ? 1 : parseTaxId(acc2);
         if (tax1 == null || tax2 == null) {
@@ -265,8 +339,16 @@ public class BioRelation {
     @GET
     @Path("/common/tax/{list}")
     public Response getCommonTax(@PathParam("list") String list,
-                                 @Context DatabaseManagementService dbms) {
-        GraphDatabaseService db = dbms.database(DATABASE_NAME);
+                                 @QueryParam("db") String dbParam,
+                                 @Context DatabaseManagementService dbms,
+                                 @Context Config config) {
+        String dbName = resolveDatabaseName(config, dbParam);
+        GraphDatabaseService db;
+        try {
+            db = dbms.database(dbName);
+        } catch (DatabaseNotFoundException e) {
+            return errorResponse(Response.Status.NOT_FOUND, "Database not found: " + dbName);
+        }
         Label label = Label.label("TAXID");
         BioRelationFunction func = new BioRelationFunction();
 
@@ -310,8 +392,16 @@ public class BioRelation {
     @GET
     @Path("/leafnodes/go/{acc}")
     public Response getLeafNodesGO(@PathParam("acc") String value,
-                                   @Context DatabaseManagementService dbms) {
-        GraphDatabaseService db = dbms.database(DATABASE_NAME);
+                                   @QueryParam("db") String dbParam,
+                                   @Context DatabaseManagementService dbms,
+                                   @Context Config config) {
+        String dbName = resolveDatabaseName(config, dbParam);
+        GraphDatabaseService db;
+        try {
+            db = dbms.database(dbName);
+        } catch (DatabaseNotFoundException e) {
+            return errorResponse(Response.Status.NOT_FOUND, "Database not found: " + dbName);
+        }
         BioRelationHelper helper = new BioRelationHelper();
         BioRelationFunction func = new BioRelationFunction();
 
@@ -332,8 +422,16 @@ public class BioRelation {
     @GET
     @Path("/leafnodes/go/{acc}/distance")
     public Response getLeafNodesGODistance(@PathParam("acc") String value,
-                                           @Context DatabaseManagementService dbms) {
-        GraphDatabaseService db = dbms.database(DATABASE_NAME);
+                                           @QueryParam("db") String dbParam,
+                                           @Context DatabaseManagementService dbms,
+                                           @Context Config config) {
+        String dbName = resolveDatabaseName(config, dbParam);
+        GraphDatabaseService db;
+        try {
+            db = dbms.database(dbName);
+        } catch (DatabaseNotFoundException e) {
+            return errorResponse(Response.Status.NOT_FOUND, "Database not found: " + dbName);
+        }
         BioRelationHelper helper = new BioRelationHelper();
         BioRelationFunction func = new BioRelationFunction();
 
@@ -357,12 +455,20 @@ public class BioRelation {
     public Response getRelations(@PathParam("type") String type,
                                  @PathParam("list") String list,
                                  @PathParam("method") String methStr,
-                                 @Context DatabaseManagementService dbms) {
+                                 @QueryParam("db") String dbParam,
+                                 @Context DatabaseManagementService dbms,
+                                 @Context Config config) {
         if (!isSupportedType(type)) {
             return errorResponse(Response.Status.BAD_REQUEST, "Unsupported type: " + type + " (expected 'go' or 'tax')");
         }
 
-        GraphDatabaseService db = dbms.database(DATABASE_NAME);
+        String dbName = resolveDatabaseName(config, dbParam);
+        GraphDatabaseService db;
+        try {
+            db = dbms.database(dbName);
+        } catch (DatabaseNotFoundException e) {
+            return errorResponse(Response.Status.NOT_FOUND, "Database not found: " + dbName);
+        }
         String label = "go".equals(type) ? "GO" : "TAXID";
         String relType = "go".equals(type) ? "has_go" : "has_taxon";
 

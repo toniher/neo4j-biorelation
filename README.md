@@ -31,8 +31,9 @@ python3 -m unittest discover -s populate -p 'test_*.py' -v
 ## Install on an existing Neo4j 5 server
 
 1. Copy `target/neo4j-biorelation-0.3.0.jar` into Neo4j's `plugins/` directory.
-2. Register the extension in `conf/neo4j.conf`:
+2. Register the extension in `conf/neo4j.conf` (and set `initial.dbms.default_database` to match the populated database, default `biorelation`):
    ```properties
+   initial.dbms.default_database=biorelation
    server.unmanaged_extension_classes=cat.cau.neo4j.biorelation.rest=/biodb
    ```
 3. Start Neo4j and verify:
@@ -42,7 +43,9 @@ python3 -m unittest discover -s populate -p 'test_*.py' -v
 
 ## HTTP API (`/biodb`)
 
-All endpoints return JSON (`application/json`) except `/helloworld` (`text/plain`). Invalid types, malformed taxonomy IDs, or mixed GO namespaces return HTTP `400` with `{"error": "..."}`. Missing nodes or missing ancestors return HTTP `404`.
+All endpoints return JSON (`application/json`) except `/helloworld` (`text/plain`). Invalid types, malformed taxonomy IDs, or mixed GO namespaces return HTTP `400` with `{"error": "..."}`. Missing databases, nodes, or ancestors return HTTP `404`.
+
+By default the extension queries the `biorelation` database. Override it per request with `?db=<name>`, or at server startup via JVM property `-Dbiorelation.database=<name>`, environment variable `BIORELATION_DATABASE` / `NEO4J_DATABASE`, or `initial.dbms.default_database` in `neo4j.conf` (checked in that precedence order).
 
 | Endpoint | Description | Example |
 |---|---|---|
@@ -78,7 +81,7 @@ docker compose exec neo4j cypher-shell -f /opt/biorelation/populate/indexes.cyph
 
 For the full UniProtKB + IntAct database, run `DATASET_PROFILE=full docker compose --profile populate run --rm populate all` while the `neo4j` service is stopped.
 
-Memory and auth settings can be overridden via environment variables (`NEO4J_AUTH`, `NEO4J_HEAP_INITIAL`, `NEO4J_HEAP_MAX`, `NEO4J_PAGECACHE`; defaults in [docker-compose.yml](docker-compose.yml)).
+Database name, memory, and auth settings can be overridden via environment variables (`NEO4J_DATABASE`, `NEO4J_AUTH`, `NEO4J_HEAP_INITIAL`, `NEO4J_HEAP_MAX`, `NEO4J_PAGECACHE`; defaults in [docker-compose.yml](docker-compose.yml)).
 
 ## Further documentation
 
