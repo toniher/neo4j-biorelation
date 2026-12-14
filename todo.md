@@ -39,6 +39,8 @@ Pending verification tasks, open design questions, and follow-up work for the `n
   Isoform nodes (`MOL` with `id` like `P12345-2`) link to canonical proteins via `isoform_of`. Check whether `/rels/go/...` and `/rels/tax/...` should stay direct-only or fall back to the canonical `MOL` when an isoform has no direct `has_go`/`has_taxon` edges.
 - [ ] **Authentication and network hardening**
   `docker-compose.yml` and `singularity/neo4j.conf` disable auth (`NEO4J_AUTH=none`, `dbms.security.auth_enabled=false`) for read-only internal use. Document a locked-down config (auth enabled, read-only role, or reverse proxy) before exposing `/biodb` on a shared network.
+- [ ] **MCP server integration (`neo4j/mcp`)**
+  Integrate the official [neo4j/mcp](https://github.com/neo4j/mcp) server (GPLv3, Go / `mcp/neo4j` image) against Bolt (`bolt://localhost:7687`) with `NEO4J_MCP_DATABASE=biorelation` and `NEO4J_MCP_READ_ONLY=true`. Evaluate enabling the APOC plugin (`NEO4J_PLUGINS='["apoc"]'`) required by `get-schema`, verify auth behavior with `NEO4J_AUTH=none` vs enabled auth, and decide whether to add an optional `mcp` service profile to `docker-compose.yml`.
 
 ## CI and release
 
